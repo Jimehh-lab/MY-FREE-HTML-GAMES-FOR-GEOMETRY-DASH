@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Shōnen Dash: Increased Spacing</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            /* High-Contrast Anime Sky (Bright Pink/Cyan Gradient) */
+            background: linear-gradient(to bottom, #ff99cc 0%, #ccffff 70%); 
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Press Start 2P', cursive;
+            overflow: hidden;
+            color: #1a0033; /* Dark purple/black text for contrast */
+            position: relative;
+        }
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        canvas {
+            /* Neon/Energy Border */
+            border: 4px solid #cc00ff; 
+            box-shadow: 0 0 30px #ff00ff, inset 0 0 15px #00ffff; 
+            display: block;
+            position: relative;
+            z-index: 10;
+        }
+        #game-container {
+            position: relative;
+            width: 1000px;
+            height: 562px;
+        }
+
+        /* --- UI & Message Styles (High Contrast) --- */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            z-index: 20;
+            padding: 20px;
+            box-sizing: border-box;
+            text-shadow: 2px 2px 5px rgba(255, 255, 255, 0.9);
+        }
+        #top-ui {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+        #score-display, #game-title {
+            font-size: 28px;
+            color: #cc00ff; /* Purple/Pink */
+            text-shadow: 0 0 10px #00ffff, 0 0 20px #cc00ff;
+        }
+        #game-title {
+            font-size: 40px;
+            color: #ff0000; /* Red power */
+        }
+
+        #game-over-text {
+            font-size: 68px;
+            color: #ff0000; 
+            text-shadow: 0 0 15px #ff6600, 0 0 30px #ff0000;
+            display: none;
+            line-height: 1.2;
+            margin-bottom: 10px;
+        }
+        #instructions-text {
+            font-size: 22px;
+            color: #0080ff; /* Blue energy */
+            text-shadow: 0 0 10px #ffffff;
+        }
+        #restart-text {
+            font-size: 20px;
+            color: #1a0033;
+            margin-top: 15px;
+            display: none;
+        }
+        /* Time Slow Message */
+        #timeslow-message {
+            position: absolute;
+            bottom: 5px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 20px;
+            color: #00ff40; /* Green/Lime glow */
+            text-shadow: 0 0 15px #00cc00;
+            display: none;
+            z-index: 30;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="ui-layer">
+        <div id="top-ui">
+            <div id="game-title">SHŌNEN DASH</div>
+            <div id="score-display">POWER: 0</div>
+        </div>
+        <div id="message-area">
+            <h1 id="game-over-text">CRITICAL HIT!</h1>
+            <p id="instructions-text">PRESS SPACE OR CLICK TO DASH JUMP</p>
+            <p id="restart-text">Press SPACE or CLICK to Restart</p>
+        </div>
+        <div></div>
+    </div>
+    <div id="timeslow-message">!! TIME FLOW REDUCED !! (3s)</div> 
+
+    <canvas id="gameCanvas" width="1000" height="562"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreDisplay = document.getElementById('score-display');
+    const gameOverText = document.getElementById('game-over-text');
+    const instructionsText = document.getElementById('instructions-text');
+    const restartText = document.getElementById('restart-text');
+    const timeSlowMessage = document.getElementById('timeslow-message'); 
+
+    // Game Variables
+    let gameRunning = false;
+    let frame = 0; 
+    let score = 0;
+    let obstacles = [];
+    let playerParticles = []; 
+    let explosionParticles = []; 
+    let runes = []; // Time Slow Runes
+    let slices = []; // Flying Energy Slices
+
+    let speed = 4; 
+    const initialSpeed = 4; 
+    let maxSpeed = 12; 
+    let speedIncreaseInterval = 200; 
+    let baseSpeed = 4; 
+    
+    // Time Slow Variables
+    let isTimeSlowed = false; 
+    let timeSlowDuration = 0; 
+    const maxTimeSlowDuration = 180; 
+    const slowMultiplier = 0.3; 
+
+    // Background variables
+    const powerDots = []; 
+    const numPowerDots = 500;
+    let dotScrollOffset = 0;
+    const dotScrollSpeed = 0.5;
+
+    // Floor variables
+    const floorHeight = 50; 
+    const roadLineSpacing = 60;
+    let roadScrollOffset = 0;
+
+    let animationId = null;
+
+    // Initialize Power Dots (background energy aura)
+    function initPowerDots() {
+        powerDots.length = 0;
+        for (let i = 0; i < numPowerDots; i++) {
+            powerDots.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * (canvas.height - 100) + 20,
+                color: i % 2 === 0 ? '#ff4d4d' : '#ffdd4d', 
+                size: 2 + Math.random() * 3,
+                parallax: Math.random() * 0.8 + 0.2 
+            });
+        }
+    }
+
+    // Player Object (The Energy Core)
+    const player = {
+        x: 100, 
+        y: canvas.height - floorHeight - 30, 
+        size: 30,
+        dy: 0,
+        jumpStrength: -15, 
+        gravity: 0.35, 
+        grounded: false,
+        angle: 0,
+        color: '#ff00ff', 
+        coreColor: '#00ffff', 
+        dashPhase: 0
+    };
+
+    // Input Handling
+    function jump() {
+        if (!gameRunning) {
+            resetGame();
+            return;
+        }
+        if (player.grounded) {
+            player.dy = player.jumpStrength;
+            player.grounded = false;
+            createExplosionParticles(player.x, player.y + player.size, 8, '#ff6600', 30); 
+        }
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp') {
+            e.preventDefault();
+            jump();
+        }
+    });
+    document.addEventListener('mousedown', jump);
+
+    // ## Particle Systems and Background Element Logic ##
+
+    function createExplosionParticles(x, y, count, color, life) {
+        for (let i = 0; i < count; i++) {
+            explosionParticles.push({
+                x: x + Math.random() * player.size,
+                y: y + Math.random() * player.size,
+                vx: (Math.random() - 0.5) * 10, 
+                vy: (Math.random() - 0.5) * 10,
+                life: life,
+                color: color
+            });
+        }
+    }
+
+    // Spawn Energy Slices
+    function spawnSlices() {
+        slices.push({
+            x: canvas.width + Math.random() * 200,
+            y: Math.random() * (canvas.height / 2) + 100,
+            width: 40 + Math.random() * 20,
+            height: 5,
+            speed: (Math.random() * 5) + 8, 
+            color: `#00ffff`, 
+            angle: Math.random() * Math.PI * 2,
+            type: Math.random() > 0.5 ? 'blade' : 'star'
+        });
+    }
+
+    // Spawn Time Slow Rune
+    function spawnTimeSlowRune() {
+        runes.push({
+            x: canvas.width + Math.random() * 300,
+            y: Math.random() * (canvas.height / 3) + 50,
+            size: 40, 
+            speed: (Math.random() * 1) + 2,
+            hoverOffset: Math.random() * Math.PI * 2,
+            color: '#1a0033', 
+            effectPhase: Math.random() * 500
+        });
+    }
+
+    // ## Drawing Functions ##
+
+    function drawEnergySlice(slice) {
+        ctx.save();
+        ctx.translate(slice.x, slice.y);
+        ctx.rotate(slice.angle);
+
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = slice.color;
+        
+        if (slice.type === 'blade') {
+            ctx.fillStyle = slice.color;
+            ctx.fillRect(0, -slice.height / 2, slice.width, slice.height);
+        } else {
+            ctx.fillStyle = slice.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, slice.width / 5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.restore();
+        ctx.shadowBlur = 0;
+    }
+
+    // Draw Time Slow Rune
+    function drawTimeSlowRune(rune) {
+        const runeY = rune.y + Math.sin(frame * 0.04 + rune.hoverOffset) * 5; 
+
+        // Draw Rune Body (Green Time Glyph)
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = '#00ff40'; 
+        ctx.fillStyle = 'rgba(0, 255, 64, 0.8)'; // Green/Lime
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+
+        ctx.beginPath();
+        // Main circle
+        ctx.arc(rune.x, runeY, rune.size / 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner symbol (hourglass/clock)
+        ctx.fillStyle = '#000000';
+        ctx.beginPath();
+        ctx.moveTo(rune.x - 10, runeY - 10);
+        ctx.lineTo(rune.x + 10, runeY - 10);
+        ctx.lineTo(rune.x, runeY + 10);
+        ctx.closePath();
+        ctx.fill();
+
+        // --- TIME SLOW ACTIVATION LOGIC ---
+        const playerCenterX = player.x + player.size / 2;
+        const playerCenterY = player.y + player.size / 2;
+        const dist = Math.sqrt(Math.pow(playerCenterX - rune.x, 2) + Math.pow(playerCenterY - runeY, 2));
+
+        if (gameRunning && dist < 50 && !isTimeSlowed) {
+            isTimeSlowed = true;
+            timeSlowDuration = maxTimeSlowDuration;
+            
+            // Set speed to the reduced rate
+            speed = baseSpeed * slowMultiplier; 
+            
+            timeSlowMessage.style.display = 'block';
+            runes.splice(runes.indexOf(rune), 1); // Remove rune immediately
+        }
+        // --- END TIME SLOW ACTIVATION LOGIC ---
+        
+        ctx.shadowBlur = 0;
+    }
+
+    function drawShonenBackground() {
+        ctx.save();
+        ctx.fillStyle = '#ffccf5'; 
+        ctx.fillRect(0, 0, canvas.width, canvas.height - floorHeight);
+
+        // Scrolling Power Dots (Aura)
+        dotScrollOffset += speed * dotScrollSpeed; 
+        if (dotScrollOffset >= canvas.width) {
+            dotScrollOffset -= canvas.width;
+        }
+        for (const dot of powerDots) {
+            const parallaxX = (dot.x - dotScrollOffset * dot.parallax) % canvas.width;
+            
+            ctx.fillStyle = dot.color;
+            ctx.globalAlpha = 0.5 * dot.parallax;
+            
+            ctx.beginPath();
+            ctx.arc(parallaxX < 0 ? parallaxX + canvas.width : parallaxX, 
+                    dot.y, 
+                    dot.size, 
+                    0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        // Draw dramatic speed lines (foreground effect)
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = isTimeSlowed ? 2 : 1;
+        ctx.globalAlpha = isTimeSlowed ? 0.3 : 0.8;
+        
+        for (let y = 0; y < canvas.height - floorHeight; y += 40) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(canvas.width, y + (Math.sin(y/50 + frame/10) * (isTimeSlowed ? 15 : 5))); 
+            ctx.stroke();
+        }
+        
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+        ctx.restore();
+    }
+
+    function drawFloor() {
+        const floorY = canvas.height - floorHeight;
+
+        ctx.fillStyle = '#333333'; 
+        ctx.fillRect(0, floorY, canvas.width, floorHeight);
+
+        // Glowing Road Lines
+        ctx.strokeStyle = '#ffcc00'; 
+        ctx.lineWidth = 4;
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = '#ffcc00';
+        
+        roadScrollOffset += speed * 0.2; 
+        if (roadScrollOffset >= roadLineSpacing) {
+            roadScrollOffset -= roadLineSpacing;
+        }
+
+        for (let x = -roadLineSpacing; x < canvas.width + roadLineSpacing; x += roadLineSpacing) {
+            ctx.globalAlpha = 0.8;
+            ctx.beginPath();
+            ctx.moveTo(x - roadScrollOffset, floorY + 10);
+            ctx.lineTo(x - roadScrollOffset, canvas.height - 10);
+            ctx.stroke();
+        }
+
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+
+        // Glowing Edge (Road curb)
+        ctx.fillStyle = '#00ffff';
+        ctx.fillRect(0, floorY, canvas.width, 5);
+    }
+
+    
+    function drawPlayer() {
+        const x = player.x;
+        const y = player.y;
+        const size = player.size;
+        
+        // Outer Shadow (Time Slow Aura - Green)
+        let glowColor = isTimeSlowed ? '#00ff40' : '#00ffff';
+        
+        ctx.shadowBlur = 40 + Math.sin(frame * 0.3) * 10;
+        ctx.shadowColor = glowColor;
+
+        // Inner Core
+        ctx.fillStyle = player.coreColor;
+        ctx.beginPath();
+        ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Outer Shell
+        ctx.fillStyle = player.color;
+        ctx.globalAlpha = 0.6;
+        ctx.beginPath();
+        ctx.arc(x + size / 2, y + size / 2, size / 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        ctx.shadowBlur = 0; 
+    }
+
+    function drawObstacle(obs) {
+        const obsWidth = obs.width;
+        const obsHeight = obs.height;
+        const obsX = obs.x;
+        const obsY = obs.y;
+        
+        ctx.shadowBlur = 15;
+        
+        if (obs.type === 3) {
+            // Tracking Mine (Purple Energy Sphere)
+            ctx.shadowColor = '#9900ff';
+            ctx.fillStyle = 'rgba(153, 0, 255, 0.7)';
+            ctx.beginPath();
+            ctx.arc(obsX + obsWidth / 2, obsY, obsWidth / 2, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Draw spikes/energy lines
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1;
+            for(let i=0; i<8; i++) {
+                ctx.beginPath();
+                ctx.moveTo(obsX + obsWidth / 2, obsY);
+                const angle = (Math.PI / 4) * i + frame * 0.05;
+                ctx.lineTo(obsX + obsWidth / 2 + Math.cos(angle) * (obsWidth/2 + 10), 
+                           obsY + Math.sin(angle) * (obsWidth/2 + 10));
+                ctx.stroke();
+            }
+
+        } else {
+            // Shatter Barriers (Crystalline/Glass Posts - Types 1 & 2)
+            ctx.fillStyle = 'rgba(0, 255, 255, 0.4)'; 
+            ctx.shadowColor = '#00ffff'; 
+            ctx.strokeStyle = '#ffffff'; 
+            ctx.lineWidth = 3;
+
+            const width = obs.type === 2 ? 30 : obsWidth;
+            
+            ctx.fillRect(obsX, obsY - obsHeight, width, obsHeight);
+            ctx.strokeRect(obsX, obsY - obsHeight, width, obsHeight);
+
+            if (obs.type === 2) {
+                ctx.fillRect(obsX + 30, obsY - obsHeight, 30, obsHeight); 
+                ctx.strokeRect(obsX + 30, obsY - obsHeight, 30, obsHeight);
+            }
+        }
+        
+        ctx.shadowBlur = 0; 
+    }
+
+
+    // ## Game Loop Logic ##
+
+    function update() {
+        const obstacleFloorY = canvas.height - floorHeight; 
+        
+        // --- Draw Background and Floor ---
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawShonenBackground();
+        drawFloor();
+
+        // --- Handle Time Slow Duration ---
+        if (isTimeSlowed) {
+            timeSlowDuration--;
+            if (timeSlowDuration <= 0) {
+                isTimeSlowed = false;
+                timeSlowMessage.style.display = 'none';
+                speed = baseSpeed; 
+            } else {
+                const remainingTime = Math.ceil(timeSlowDuration / 60);
+                timeSlowMessage.innerText = `!! TIME FLOW REDUCED !! (${remainingTime}s)`;
+            }
+        }
+
+        // --- Draw Background Aesthetics (Slices/Runes) ---
+        if (frame % 300 === 0) spawnSlices();
+        if (frame % 1500 === 0) spawnTimeSlowRune(); 
+
+        for (let i = 0; i < slices.length; i++) {
+            slices[i].x -= slices[i].speed * (isTimeSlowed ? slowMultiplier * 0.5 : 1); 
+            slices[i].angle += 0.8; 
+            drawEnergySlice(slices[i]);
+            if (slices[i].x + slices[i].width < 0) {
+                slices.splice(i, 1);
+                i--;
+            }
+        }
+        for (let i = 0; i < runes.length; i++) {
+            runes[i].x -= runes[i].speed;
+            drawTimeSlowRune(runes[i]);
+            if (runes[i].x + runes[i].size * 2 < 0) {
+                runes.splice(i, 1);
+                i--;
+            }
+        }
+
+        // --- Handle Player in Pause State ---
+        if (!gameRunning) {
+            drawPlayer();
+            animationId = requestAnimationFrame(update);
+            return;
+        }
+
+        // --- Game Running Logic ---
+        
+        // Player Vertical Physics 
+        player.dy += player.gravity;
+        player.y += player.dy;
+
+        // Ground Collision
+        if (player.y + player.size > obstacleFloorY) { 
+            player.y = obstacleFloorY - player.size;
+            player.dy = 0;
+            player.grounded = true;
+        }
+
+        // Player Trail Effect 
+        playerParticles.push({
+            x: player.x + player.size / 2, y: player.y + player.size / 2, size: player.size, 
+            color: isTimeSlowed ? '#00ff40' : '#ff00ff', alpha: 1, angle: player.angle
+        });
+
+        for (let i = 0; i < playerParticles.length; i++) {
+            let p = playerParticles[i];
+            p.alpha -= 0.05;
+            p.size -= 0.5;
+            p.x -= speed * 0.1; 
+            if (p.alpha <= 0 || p.size <= 0) {
+                playerParticles.splice(i, 1);
+                i--;
+                continue;
+            }
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.globalAlpha = p.alpha;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1; 
+            ctx.restore();
+        }
+
+        drawPlayer(); 
+
+        // --- Obstacle Logic (Shatter Barriers & Tracking Mines) ---
+        // *** CODE CHANGE: Obstacle spawning interval increased from 80 to 100 ***
+        if (frame % 100 === 0) { 
+            let type = Math.random();
+            if (type < 0.6) { 
+                type = Math.random() > 0.7 ? 2 : 1;
+                obstacles.push({ x: canvas.width, y: obstacleFloorY, width: type === 2 ? 60 : 30, height: 40 + Math.random() * 50, type: type });
+            } else if (type < 0.85) { 
+                 obstacles.push({ x: canvas.width, y: canvas.height/3, width: 30, height: 30, type: 3, floorY: obstacleFloorY, targetY: player.y + player.size/2 });
+            }
+        }
+
+        for (let i = 0; i < obstacles.length; i++) {
+            let obs = obstacles[i];
+            
+            // --- Tracking Mine Movement (Type 3) ---
+            if (obs.type === 3) {
+                const targetY = player.y + player.size / 2;
+                const centerMineY = obs.y + obs.height / 2;
+                
+                const chaseFactor = 0.03; 
+                obs.y += (targetY - centerMineY) * chaseFactor;
+                
+                obs.y = Math.min(Math.max(obs.y, 50), obstacleFloorY - obs.height - 10);
+            }
+
+            obs.x -= speed;
+            drawObstacle(obs);
+
+            // Collision Detection 
+            const playerRight = player.x + player.size;
+            const playerLeft = player.x;
+            const obstacleRight = obs.x + obs.width;
+            const obstacleLeft = obs.x;
+            let obstacleTopY = obs.y; 
+
+            if (obs.type !== 3) {
+                 obstacleTopY = obs.y - obs.height;
+            } else {
+                 obstacleTopY = obs.y; 
+            }
+
+            if (
+                playerRight > obstacleLeft && playerLeft < obstacleRight &&
+                player.y + player.size > obstacleTopY && player.y < obs.y + obs.height
+            ) {
+                // --- TIME SLOW CHECK ---
+                if (!isTimeSlowed) {
+                    gameOver();
+                } else {
+                    createExplosionParticles(obs.x + obs.width/2, obs.y + obs.height/2, 20, '#ffffff', 40); 
+                    
+                    obstacles.splice(i, 1);
+                    i--;
+                    baseSpeed = Math.max(initialSpeed, baseSpeed * 0.95); 
+                }
+            }
+
+            // Remove off-screen obstacles and score point (Power Score)
+            if (obs.x + obs.width < 0) {
+                obstacles.splice(i, 1);
+                i--;
+                score++;
+                scoreDisplay.innerText = "POWER: " + score;
+            }
+        }
+
+        // --- Explosion Particle Logic ---
+        for (let i = 0; i < explosionParticles.length; i++) {
+            let p = explosionParticles[i];
+            p.x += p.vx; p.y += p.vy; p.life--;
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = p.life / 60;
+            ctx.fillRect(p.x, p.y, 4, 4);
+            ctx.globalAlpha = 1;
+
+            if (p.life <= 0) {
+                explosionParticles.splice(i, 1);
+                i--;
+            }
+        }
+        
+        // Increase base speed over time
+        if (frame > 0 && frame % speedIncreaseInterval === 0) {
+            baseSpeed = Math.min(maxSpeed, baseSpeed + 0.5); 
+            if (!isTimeSlowed) {
+                 speed = baseSpeed;
+            }
+        }
+
+        frame++;
+        animationId = requestAnimationFrame(update);
+    }
+
+    function gameOver() {
+        gameRunning = false;
+        createExplosionParticles(player.x, player.y, 50, '#ff0000', 90);
+        gameOverText.style.display = 'block';
+        instructionsText.style.display = 'none';
+        restartText.style.display = 'block';
+        timeSlowMessage.style.display = 'none';
+    }
+
+    function resetGame() {
+        if (animationId) {
+            cancelAnimationFrame(animationId);
+        }
+        
+        gameRunning = true;
+        score = 0;
+        frame = 0; 
+        
+        baseSpeed = initialSpeed;
+        speed = initialSpeed; 
+        isTimeSlowed = false; 
+        timeSlowDuration = 0; 
+
+        obstacles = [];
+        playerParticles = [];
+        explosionParticles = [];
+        slices = [];
+        runes = [];
+        
+        player.y = canvas.height - floorHeight - player.size;
+        player.dy = 0;
+        player.angle = 0;
+
+        scoreDisplay.innerText = "POWER: 0";
+        gameOverText.style.display = 'none';
+        instructionsText.style.display = 'none';
+        restartText.style.display = 'none';
+        timeSlowMessage.style.display = 'none';
+        
+        update();
+    }
+
+    initPowerDots();
+    update();
+
+</script>
+</body>
+<a href="index.html" style="position: absolute; top: 10px; left: 10px; 
+background:#222; color:white; padding:10px 15px; border-radius:8px;
+text-decoration:none; font-family:Arial; z-index:999;">
+⬅ Back to Menu
+</a>
+</html>

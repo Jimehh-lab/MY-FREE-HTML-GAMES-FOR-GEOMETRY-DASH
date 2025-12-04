@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Stadium Dash: The Pitch Invader (Day Mode)</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            /* Changed to a brighter, sunny stadium background */
+            background: linear-gradient(to bottom, #87ceeb 0%, #ffffff 70%); 
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Press Start 2P', cursive;
+            overflow: hidden;
+            color: #000000; /* Dark text for bright background */
+            position: relative;
+        }
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        canvas {
+            /* Goal post white/red border */
+            border: 4px solid #f0f0f0; 
+            /* Brighter box shadow for daytime game */
+            box-shadow: 0 0 15px #00000030, inset 0 0 5px #00000010; 
+            display: block;
+            position: relative;
+            z-index: 10;
+        }
+        #game-container {
+            position: relative;
+            width: 1000px;
+            height: 562px;
+        }
+        #galaxy-bg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            z-index: 5;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            z-index: 20;
+            padding: 20px;
+            box-sizing: border-box;
+            text-shadow: 1px 1px 2px rgba(255,255,255,0.8); /* Adjusted text shadow for light background */
+        }
+        #top-ui {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+        #score-display, #game-title {
+            font-size: 28px;
+            color: #000000; /* Black text */
+            text-shadow: 0 0 5px rgba(255,255,255,0.8);
+        }
+        #game-title {
+            font-size: 40px;
+            color: #008000; /* Green team color */
+            text-shadow: 0 0 10px rgba(255,255,255,0.9);
+        }
+
+        #message-area {
+            text-align: center;
+            margin-bottom: 50px;
+        }
+        #game-over-text {
+            font-size: 68px;
+            color: #cc0000; /* Red Game Over */
+            text-shadow: 0 0 10px rgba(0,0,0,0.5);
+            display: none;
+            line-height: 1.2;
+            margin-bottom: 10px;
+        }
+        #instructions-text {
+            font-size: 22px;
+            color: #008000; /* Green Pitch */
+            text-shadow: 0 0 5px rgba(255,255,255,0.8);
+        }
+        #restart-text {
+            font-size: 20px;
+            color: #000;
+            margin-top: 15px;
+            display: none;
+        }
+        #shield-message {
+            position: absolute;
+            bottom: 5px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 20px;
+            color: #008000; /* Green shield */
+            text-shadow: 0 0 10px #ffffff;
+            display: none;
+            z-index: 30;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="galaxy-bg"></div> 
+    <div id="ui-layer">
+        <div id="top-ui">
+            <div id="game-title">STADIUM DASH</div>
+            <div id="score-display">GOALS: 0</div>
+        </div>
+        <div id="message-area">
+            <h1 id="game-over-text">RED CARD!</h1>
+            <p id="instructions-text">PRESS SPACE OR CLICK TO KICK OFF</p>
+            <p id="restart-text">Press SPACE or CLICK to Restart</p>
+        </div>
+        <div></div>
+    </div>
+    <div id="shield-message">GOLDEN SHIELD ACTIVE! (7s)</div>
+
+    <canvas id="gameCanvas" width="1000" height="562"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreDisplay = document.getElementById('score-display');
+    const gameOverText = document.getElementById('game-over-text');
+    const instructionsText = document.getElementById('instructions-text');
+    const restartText = document.getElementById('restart-text');
+    const shieldMessage = document.getElementById('shield-message'); 
+
+    // Game Variables
+    let gameRunning = false;
+    let frame = 0; 
+    let score = 0;
+    let obstacles = [];
+    let playerParticles = []; 
+    let explosionParticles = []; 
+    let scoreboards = []; // Jumbotron/Scoreboard 
+    let lights = []; // Flying Soccer Balls (was lights/comets)
+
+    let speed = 4; 
+    const initialSpeed = 4; 
+    let maxSpeed = 10;
+    let speedIncreaseInterval = 300; 
+    let isShielded = false; 
+    let shieldDuration = 0;
+    const maxShieldDuration = 420; 
+    
+    // --- Jumbotron/Spotlight Control ---
+    const beamActivationThreshold = 0.6;
+    const beamFrequency = 0.05; 
+    const hoverFrequency = 0.025; 
+
+    // Background variables
+    const stadiumSeats = [];
+    const numSeatRows = 40;
+    let stadiumScrollOffset = 0;
+    const stadiumScrollSpeed = 0.5;
+
+    // Floor variables
+    const floorHeight = 50; 
+    const pitchLineSpacing = 80;
+    let pitchScrollOffset = 0;
+
+    let animationId = null;
+
+    // Initialize stadium seats (background) - Now Fans!
+    function initStadiumSeats() {
+        stadiumSeats.length = 0;
+        const newNumSeats = 400; 
+        for (let i = 0; i < newNumSeats; i++) {
+            stadiumSeats.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * (canvas.height - 150),
+                color: i % 2 === 0 ? '#ffff00' : '#ff9900', // Yellow and Orange Fans
+                height: 5 + Math.random() * 5
+            });
+        }
+    }
+
+    // Player Object (The Soccer Ball)
+    const player = {
+        x: 100, 
+        y: canvas.height - floorHeight - 30, 
+        size: 30,
+        dy: 0,
+        jumpStrength: -11,
+        gravity: 0.6,
+        grounded: false,
+        angle: 0,
+        color: '#ffffff', // White
+        coreColor: '#000000', // Black pentagons
+        dashPhase: 0
+    };
+
+    // Input Handling
+    function jump() {
+        if (!gameRunning) {
+            resetGame();
+            return;
+        }
+        if (player.grounded) {
+            player.dy = player.jumpStrength;
+            player.grounded = false;
+            createExplosionParticles(player.x, player.y + player.size, 5, '#00aa00', 30); // Green grass kick
+        }
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp') {
+            e.preventDefault();
+            jump();
+        }
+    });
+    document.addEventListener('mousedown', jump);
+
+    // ## Particle Systems and Background Element Logic ##
+
+    function createExplosionParticles(x, y, count, color, life) {
+        for (let i = 0; i < count; i++) {
+            explosionParticles.push({
+                x: x + Math.random() * player.size,
+                y: y + Math.random() * player.size,
+                vx: (Math.random() - 0.5) * 8,
+                vy: (Math.random() - 0.5) * 8,
+                life: life,
+                color: color
+            });
+        }
+    }
+
+    // New Function: Spawn Flying Soccer Balls (formerly Lights/Comets)
+    function spawnLights() {
+        lights.push({
+            x: canvas.width + Math.random() * 200,
+            y: Math.random() * (canvas.height / 2) + 50,
+            size: 10 + Math.random() * 8, // Smaller ball size
+            speed: (Math.random() * 3) + 7, // Faster speed
+            tailLength: 20 + Math.random() * 30, // Shorter white streak
+            color: `#ffffff`, // White trail
+            angle: Math.random() * Math.PI * 2
+        });
+    }
+
+    function spawnScoreboard() {
+        scoreboards.push({
+            x: canvas.width + Math.random() * 300,
+            y: Math.random() * (canvas.height / 2 - 50) + 50,
+            size: 40, 
+            width: 80,
+            speed: (Math.random() * 1) + 2,
+            hoverOffset: Math.random() * Math.PI * 2,
+            color: '#000000', 
+            lights: [],
+            beamPhase: Math.random() * 500
+        });
+        const scoreboard = scoreboards[scoreboards.length - 1];
+        for(let i=0; i<3; i++) {
+            scoreboard.lights.push({
+                offset: i * 20,
+                color: `#00ff00`, 
+                blinkPhase: Math.random() * Math.PI * 2
+            });
+        }
+    }
+
+    // ## Drawing Functions ##
+
+    // Custom function to draw the flying soccer balls
+    function drawFlyingSoccerBall(ball) {
+        // Draw the white tail (motion blur)
+        for (let i = 0; i < ball.tailLength; i++) {
+            ctx.globalAlpha = 0.8 * (1 - (i / ball.tailLength));
+            ctx.fillStyle = ball.color;
+            ctx.beginPath();
+            // Draw a small square/dot for the streak
+            ctx.fillRect(ball.x + i * 4, ball.y, 2, 2);
+        }
+        
+        // Draw the soccer ball head
+        ctx.globalAlpha = 1;
+        drawSoccerBallPattern(ball.x, ball.y, ball.size / 2, ball.angle, '#ffffff', '#000000');
+
+        ctx.shadowBlur = 0;
+    }
+
+    function drawScoreboard(scoreboard) {
+        // Horizontal movement (hovering)
+        const boardY = scoreboard.y + Math.sin(frame * hoverFrequency + scoreboard.hoverOffset) * 5; 
+
+        // Draw Special Effect Spotlight 
+        const beamIntensity = Math.sin(frame * beamFrequency + scoreboard.beamPhase) + 0.5; 
+        
+        if (beamIntensity > beamActivationThreshold) {
+            ctx.shadowBlur = 30;
+            ctx.shadowColor = '#ffff00'; // Bright Yellow Stadium Light
+            ctx.fillStyle = `rgba(255, 255, 0, ${Math.min(0.6, beamIntensity * 0.4)})`;
+            ctx.beginPath();
+            ctx.moveTo(scoreboard.x - 20, boardY + scoreboard.size / 2);
+            ctx.lineTo(scoreboard.x + 20, boardY + scoreboard.size / 2);
+            ctx.lineTo(scoreboard.x + 60, canvas.height - floorHeight); 
+            ctx.lineTo(scoreboard.x - 60, canvas.height - floorHeight);
+            ctx.closePath();
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // --- SHIELD ACTIVATION LOGIC ---
+            const beamBottomX = scoreboard.x;
+            const playerCenterX = player.x + player.size / 2;
+            const playerBottomY = player.y + player.size;
+
+            if (
+                gameRunning && 
+                playerBottomY >= canvas.height - floorHeight && 
+                playerCenterX > beamBottomX - 70 && playerCenterX < beamBottomX + 70 &&
+                !isShielded && Math.random() < 0.2 
+            ) {
+                isShielded = true;
+                shieldDuration = maxShieldDuration;
+                shieldMessage.style.display = 'block';
+            }
+            // --- END SHIELD ACTIVATION LOGIC ---
+        }
+
+        // Draw Scoreboard body (Rectangle)
+        ctx.fillStyle = '#404040'; 
+        ctx.fillRect(scoreboard.x - scoreboard.width/2, boardY - scoreboard.size/2, scoreboard.width, scoreboard.size);
+
+        // Draw Digital Screen (Black)
+        ctx.fillStyle = scoreboard.color;
+        ctx.fillRect(scoreboard.x - scoreboard.width/2 + 5, boardY - scoreboard.size/2 + 5, scoreboard.width - 10, scoreboard.size - 10);
+        
+        // Draw digital score lights/text (simple version)
+        scoreboard.lights.forEach(light => {
+            ctx.shadowBlur = 5;
+            ctx.shadowColor = light.color;
+            ctx.fillStyle = `rgba(0, 255, 0, ${0.7 + Math.sin(frame * 0.1 + light.blinkPhase) * 0.3})`;
+            ctx.font = '15px Press Start 2P';
+            ctx.fillText("SCORE", scoreboard.x - 30, boardY - 5);
+            ctx.fillText("1-0", scoreboard.x - 15, boardY + 15);
+            ctx.shadowBlur = 0;
+        });
+    }
+
+    function drawStadiumBackground() {
+        ctx.save();
+        
+        // Background color (simulated bright sky)
+        ctx.fillStyle = '#b0e0f5'; // Light Sky Blue
+        ctx.fillRect(0, 0, canvas.width, canvas.height - floorHeight);
+
+        // Scrolling stadium effect (Fans)
+        stadiumScrollOffset += speed * stadiumScrollSpeed; 
+        if (stadiumScrollOffset >= canvas.width) {
+            stadiumScrollOffset -= canvas.width;
+        }
+
+        // Draw Fan dots (Yellow/Orange)
+        for (const seat of stadiumSeats) {
+            const parallaxX = (seat.x - stadiumScrollOffset * 0.5) % canvas.width;
+            
+            ctx.fillStyle = seat.color;
+            ctx.globalAlpha = 0.8;
+            
+            ctx.fillRect(parallaxX < 0 ? parallaxX + canvas.width : parallaxX, 
+                         seat.y, 
+                         2, 
+                         seat.height);
+        }
+        
+        // Add a simple sun/cloud effect 
+        ctx.fillStyle = '#ffffff80'; // Semi-transparent white clouds
+        ctx.beginPath();
+        ctx.arc(canvas.width * 0.15, 70, 50, 0, Math.PI * 2);
+        ctx.arc(canvas.width * 0.7, 50, 80, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+        ctx.restore();
+    }
+
+    function drawFloor() {
+        const floorY = canvas.height - floorHeight;
+
+        // AstroTurf Green
+        ctx.fillStyle = '#00aa00'; 
+        ctx.fillRect(0, floorY, canvas.width, floorHeight);
+
+        // White Pitch Lines
+        ctx.strokeStyle = '#ffffff'; 
+        ctx.lineWidth = 3;
+        ctx.shadowBlur = 5;
+        ctx.shadowColor = '#ffffff';
+        
+        pitchScrollOffset += speed * 0.2; 
+        if (pitchScrollOffset >= pitchLineSpacing) {
+            pitchScrollOffset -= pitchLineSpacing;
+        }
+
+        // Draw scrolling horizontal lines (Pitch markings)
+        for (let y = floorY; y < canvas.height; y += pitchLineSpacing / 2) {
+            ctx.globalAlpha = y > floorY + floorHeight/2 ? 0.3 : 0.6;
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(canvas.width, y);
+            ctx.stroke();
+        }
+        
+        // Scrolling vertical lines (center line dashed effect)
+        for (let x = -pitchLineSpacing; x < canvas.width + pitchLineSpacing; x += pitchLineSpacing) {
+            ctx.globalAlpha = 0.5;
+            ctx.beginPath();
+            ctx.moveTo(x - pitchScrollOffset, floorY);
+            ctx.lineTo(x - pitchScrollOffset, canvas.height);
+            ctx.stroke();
+        }
+
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+
+        // Goal Line (Top edge)
+        ctx.fillStyle = '#f0f0f0';
+        ctx.fillRect(0, floorY, canvas.width, 5);
+    }
+
+    // Helper function for drawing a soccer ball pattern
+    function drawSoccerBallPattern(x, y, radius, rotation, whiteColor, blackColor) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rotation);
+
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fillStyle = whiteColor;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#000000';
+        ctx.stroke();
+        
+        ctx.fillStyle = blackColor;
+        const numPatches = 6;
+        for (let i = 0; i < numPatches; i++) {
+            const angle = (i / numPatches) * Math.PI * 2;
+            const patchRadius = radius * 0.4;
+            const patchX = Math.cos(angle) * radius * 0.5;
+            const patchY = Math.sin(angle) * radius * 0.5;
+
+            ctx.beginPath();
+            ctx.arc(patchX, patchY, patchRadius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+    
+    function drawPlayer() {
+        const x = player.x;
+        const y = player.y;
+        const size = player.size;
+        const angle = player.angle;
+        
+        // Outer Shadow (Shield or Ground Glow)
+        if (isShielded) {
+            ctx.shadowBlur = 35 + Math.sin(frame * 0.3) * 8;
+            ctx.shadowColor = '#008000'; // Green Shield
+        } else if (player.grounded) {
+            ctx.shadowBlur = 20 + Math.sin(frame * 0.15) * 5;
+            ctx.shadowColor = '#00aa00'; // Green grass friction glow
+        }
+
+        // The player is now drawn as a ball
+        drawSoccerBallPattern(x + size / 2, y + size / 2, size / 2, angle, player.color, player.coreColor);
+
+        ctx.shadowBlur = 0; 
+    }
+
+    function drawObstacle(obs) {
+        const obsWidth = obs.width;
+        const obsHeight = obs.height;
+        const obsX = obs.x;
+        const obsY = obs.y;
+        
+        ctx.shadowBlur = 10;
+        
+        // Obstacles are Goal Posts (Rectangular bars)
+        ctx.fillStyle = '#ffffff'; // White goalpost
+        ctx.shadowColor = '#ffffff'; 
+        ctx.strokeStyle = '#cc0000'; // Red net/stripe effect
+        ctx.lineWidth = 2;
+
+        if (obs.type === 2) {
+            // Double Goal Post
+            ctx.fillRect(obsX, obsY - obsHeight, 30, obsHeight); 
+            ctx.strokeRect(obsX, obsY - obsHeight, 30, obsHeight);
+            
+            ctx.fillRect(obsX + 30, obsY - obsHeight, 30, obsHeight); 
+            ctx.strokeRect(obsX + 30, obsY - obsHeight, 30, obsHeight);
+        } else {
+            // Single Goal Post
+            ctx.fillRect(obsX, obsY - obsHeight, obsWidth, obsHeight);
+            ctx.strokeRect(obsX, obsY - obsHeight, obsWidth, obsHeight);
+        }
+        
+        ctx.shadowBlur = 0; // Reset shadow
+    }
+
+
+    // ## Game Loop Logic ##
+
+    function update() {
+        const obstacleFloorY = canvas.height - floorHeight; 
+        
+        // --- Draw Background and Floor ---
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawStadiumBackground();
+        drawFloor();
+
+        // --- Handle Shield Duration ---
+        if (isShielded) {
+            shieldDuration--;
+            if (shieldDuration <= 0) {
+                isShielded = false;
+                shieldMessage.style.display = 'none';
+            } else {
+                const remainingTime = Math.ceil(shieldDuration / 60);
+                shieldMessage.innerText = `GREEN SHIELD ACTIVE! (${remainingTime}s)`;
+            }
+        }
+
+        // --- Draw Background Aesthetics (Flying Soccer Balls/Scoreboards) ---
+        if (frame % 450 === 0) spawnLights();
+        if (frame % 600 === 0) spawnScoreboard();
+
+        for (let i = 0; i < lights.length; i++) {
+            lights[i].x -= lights[i].speed;
+            lights[i].angle += 0.5; // Make the flying ball spin
+            drawFlyingSoccerBall(lights[i]);
+            if (lights[i].x + lights[i].size < 0) {
+                lights.splice(i, 1);
+                i--;
+            }
+        }
+        for (let i = 0; i < scoreboards.length; i++) {
+            scoreboards[i].x -= scoreboards[i].speed;
+            drawScoreboard(scoreboards[i]);
+            if (scoreboards[i].x + scoreboards[i].width * 2 < 0) {
+                scoreboards.splice(i, 1);
+                i--;
+            }
+        }
+
+        // --- Handle Player in Pause State ---
+        if (!gameRunning) {
+            drawPlayer();
+            animationId = requestAnimationFrame(update);
+            return;
+        }
+
+        // --- Game Running Logic ---
+        
+        // Player Vertical Physics 
+        player.dy += player.gravity;
+        player.y += player.dy;
+
+        // Ground Collision
+        if (player.y + player.size > obstacleFloorY) { 
+            player.y = obstacleFloorY - player.size;
+            player.dy = 0;
+            player.grounded = true;
+            
+            // Apply bounce/roll back on ground
+            player.angle += 0.05 * speed; 
+        } else {
+            player.angle += 0.25; // Spin faster in air (kick)
+        }
+
+        // Player Trail Effect (Must be drawn before the player)
+        playerParticles.push({
+            x: player.x + player.size / 2, y: player.y + player.size / 2, size: player.size, 
+            color: isShielded ? '#008000' : '#ffffff', alpha: 1, angle: player.angle
+        });
+
+        for (let i = 0; i < playerParticles.length; i++) {
+            let p = playerParticles[i];
+            p.alpha -= 0.05;
+            p.size -= 0.5;
+            if (p.alpha <= 0 || p.size <= 0) {
+                playerParticles.splice(i, 1);
+                i--;
+                continue;
+            }
+            // Draw particle as a circular grass/dust puff
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.globalAlpha = p.alpha;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1; 
+            ctx.restore();
+        }
+
+        drawPlayer(); // Draw the active player on top
+
+        // --- Obstacle Logic (Goal Posts) ---
+        if (frame % 100 === 0) { 
+            let type = Math.random() > 0.7 ? 2 : 1;
+            obstacles.push({ x: canvas.width, y: obstacleFloorY, width: type === 2 ? 60 : 30, height: 40, type: type });
+        }
+
+        for (let i = 0; i < obstacles.length; i++) {
+            let obs = obstacles[i];
+            obs.x -= speed;
+
+            drawObstacle(obs);
+
+            // Collision Detection
+            const playerRight = player.x + player.size;
+            const playerLeft = player.x;
+            const obstacleRight = obs.x + obs.width;
+            const obstacleLeft = obs.x;
+            const obstacleTopY = obs.y - obs.height;
+
+            if (
+                // Horizontal overlap
+                playerRight > obstacleLeft && playerLeft < obstacleRight &&
+                // Vertical overlap
+                player.y + player.size > obstacleTopY + 5 
+            ) {
+                // --- SHIELD CHECK ---
+                if (!isShielded) {
+                    gameOver();
+                } else {
+                    // Shield protected collision! (Sparks off the post)
+                    createExplosionParticles(player.x, player.y, 10, '#008000', 20); // Green shield sparks
+                }
+            }
+
+            // Remove off-screen obstacles and score point
+            if (obs.x + obs.width < 0) {
+                obstacles.splice(i, 1);
+                i--;
+                score++;
+                scoreDisplay.innerText = "GOALS: " + score;
+            }
+        }
+
+        // --- Explosion Particle Logic ---
+        for (let i = 0; i < explosionParticles.length; i++) {
+            let p = explosionParticles[i];
+            p.x += p.vx; p.y += p.vy; p.life--;
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = p.life / 60;
+            ctx.fillRect(p.x, p.y, 4, 4);
+            ctx.globalAlpha = 1;
+
+            if (p.life <= 0) {
+                explosionParticles.splice(i, 1);
+                i--;
+            }
+        }
+        
+        // Increase speed over time
+        if (frame > 0 && frame % speedIncreaseInterval === 0) {
+            speed = Math.min(maxSpeed, speed + 0.3); 
+        }
+
+        frame++;
+        animationId = requestAnimationFrame(update);
+    }
+
+    function gameOver() {
+        gameRunning = false;
+        createExplosionParticles(player.x, player.y, 40, '#cc0000', 60);
+        gameOverText.style.display = 'block';
+        instructionsText.style.display = 'none';
+        restartText.style.display = 'block';
+        shieldMessage.style.display = 'none';
+    }
+
+    function resetGame() {
+        if (animationId) {
+            cancelAnimationFrame(animationId);
+        }
+        
+        gameRunning = true;
+        score = 0;
+        frame = 0; 
+        speed = initialSpeed; 
+        isShielded = false; 
+        shieldDuration = 0; 
+
+        obstacles = [];
+        playerParticles = [];
+        explosionParticles = [];
+        lights = [];
+        scoreboards = [];
+        
+        player.y = canvas.height - floorHeight - player.size;
+        player.dy = 0;
+        player.angle = 0;
+
+        scoreDisplay.innerText = "GOALS: 0";
+        gameOverText.style.display = 'none';
+        instructionsText.style.display = 'none';
+        restartText.style.display = 'none';
+        shieldMessage.style.display = 'none';
+        
+        update();
+    }
+
+    initStadiumSeats();
+    update();
+
+</script>
+</body>
+<a href="index.html" style="position: absolute; top: 10px; left: 10px; 
+background:#222; color:white; padding:10px 15px; border-radius:8px;
+text-decoration:none; font-family:Arial; z-index:999;">
+⬅ Back to Menu
+</a>
+</html>
