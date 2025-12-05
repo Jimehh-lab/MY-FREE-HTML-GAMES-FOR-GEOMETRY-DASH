@@ -2,28 +2,28 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Shōnen Dash: Increased Spacing</title>
+    <title>Night Walker: Stable Build</title>
     <style>
         body {
             margin: 0;
             padding: 0;
-            /* High-Contrast Anime Sky (Bright Pink/Cyan Gradient) */
-            background: linear-gradient(to bottom, #ff99cc 0%, #ccffff 70%); 
+            /* Deep Indigo Night Sky Gradient */
+            background: linear-gradient(to bottom, #05001A 0%, #1A0033 70%); 
             display: flex;
             justify-content: center;
             align-items: center;
             height: 100vh;
             font-family: 'Press Start 2P', cursive;
             overflow: hidden;
-            color: #1a0033; /* Dark purple/black text for contrast */
+            color: #00FFFF; /* Electric Blue Text */
             position: relative;
         }
         @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
 
         canvas {
-            /* Neon/Energy Border */
-            border: 4px solid #cc00ff; 
-            box-shadow: 0 0 30px #ff00ff, inset 0 0 15px #00ffff; 
+            /* Neon/Energy Border (Blue/Cyan) */
+            border: 4px solid #00FFFF; 
+            box-shadow: 0 0 30px #00FFFF, inset 0 0 15px #00BFFF; 
             display: block;
             position: relative;
             z-index: 10;
@@ -34,7 +34,7 @@
             height: 562px;
         }
 
-        /* --- UI & Message Styles (High Contrast) --- */
+        /* --- UI & Message Styles (High Contrast Neon) --- */
         #ui-layer {
             position: absolute;
             top: 0;
@@ -49,7 +49,6 @@
             z-index: 20;
             padding: 20px;
             box-sizing: border-box;
-            text-shadow: 2px 2px 5px rgba(255, 255, 255, 0.9);
         }
         #top-ui {
             width: 100%;
@@ -59,44 +58,33 @@
         }
         #score-display, #game-title {
             font-size: 28px;
-            color: #cc00ff; /* Purple/Pink */
-            text-shadow: 0 0 10px #00ffff, 0 0 20px #cc00ff;
+            color: #00FFFF; /* Electric Blue */
+            text-shadow: 0 0 10px #00BFFF, 0 0 20px #FFFFFF;
         }
         #game-title {
             font-size: 40px;
-            color: #ff0000; /* Red power */
+            color: #FFD700; /* Gold/Yellow for impact */
+            text-shadow: 0 0 15px #FFA500;
         }
 
         #game-over-text {
             font-size: 68px;
-            color: #ff0000; 
-            text-shadow: 0 0 15px #ff6600, 0 0 30px #ff0000;
+            color: #FF4500; /* Orange-Red for danger */
+            text-shadow: 0 0 15px #FF0000, 0 0 30px #FFD700;
             display: none;
             line-height: 1.2;
             margin-bottom: 10px;
         }
         #instructions-text {
             font-size: 22px;
-            color: #0080ff; /* Blue energy */
-            text-shadow: 0 0 10px #ffffff;
+            color: #00BFFF; /* Bright Blue */
+            text-shadow: 0 0 10px #FFFFFF;
         }
         #restart-text {
             font-size: 20px;
-            color: #1a0033;
+            color: #FFFFFF;
             margin-top: 15px;
             display: none;
-        }
-        /* Time Slow Message */
-        #timeslow-message {
-            position: absolute;
-            bottom: 5px;
-            left: 50%;
-            transform: translateX(-50%);
-            font-size: 20px;
-            color: #00ff40; /* Green/Lime glow */
-            text-shadow: 0 0 15px #00cc00;
-            display: none;
-            z-index: 30;
         }
     </style>
 </head>
@@ -105,7 +93,7 @@
 <div id="game-container">
     <div id="ui-layer">
         <div id="top-ui">
-            <div id="game-title">SHŌNEN DASH</div>
+            <div id="game-title">NIGHT WALKER</div>
             <div id="score-display">POWER: 0</div>
         </div>
         <div id="message-area">
@@ -115,7 +103,6 @@
         </div>
         <div></div>
     </div>
-    <div id="timeslow-message">!! TIME FLOW REDUCED !! (3s)</div> 
 
     <canvas id="gameCanvas" width="1000" height="562"></canvas>
 </div>
@@ -127,7 +114,6 @@
     const gameOverText = document.getElementById('game-over-text');
     const instructionsText = document.getElementById('instructions-text');
     const restartText = document.getElementById('restart-text');
-    const timeSlowMessage = document.getElementById('timeslow-message'); 
 
     // Game Variables
     let gameRunning = false;
@@ -136,7 +122,6 @@
     let obstacles = [];
     let playerParticles = []; 
     let explosionParticles = []; 
-    let runes = []; // Time Slow Runes
     let slices = []; // Flying Energy Slices
 
     let speed = 4; 
@@ -145,12 +130,6 @@
     let speedIncreaseInterval = 200; 
     let baseSpeed = 4; 
     
-    // Time Slow Variables
-    let isTimeSlowed = false; 
-    let timeSlowDuration = 0; 
-    const maxTimeSlowDuration = 180; 
-    const slowMultiplier = 0.3; 
-
     // Background variables
     const powerDots = []; 
     const numPowerDots = 500;
@@ -171,7 +150,7 @@
             powerDots.push({
                 x: Math.random() * canvas.width,
                 y: Math.random() * (canvas.height - 100) + 20,
-                color: i % 2 === 0 ? '#ff4d4d' : '#ffdd4d', 
+                color: i % 2 === 0 ? '#00FFFF' : '#FFFF00', // Cyan and Yellow
                 size: 2 + Math.random() * 3,
                 parallax: Math.random() * 0.8 + 0.2 
             });
@@ -188,8 +167,8 @@
         gravity: 0.35, 
         grounded: false,
         angle: 0,
-        color: '#ff00ff', 
-        coreColor: '#00ffff', 
+        color: '#00FFFF', // Base Hair Glow
+        coreColor: '#0000FF', // Base Core Color
         dashPhase: 0
     };
 
@@ -202,7 +181,7 @@
         if (player.grounded) {
             player.dy = player.jumpStrength;
             player.grounded = false;
-            createExplosionParticles(player.x, player.y + player.size, 8, '#ff6600', 30); 
+            createExplosionParticles(player.x, player.y + player.size, 8, '#00FFFF', 30); 
         }
     }
 
@@ -229,7 +208,7 @@
         }
     }
 
-    // Spawn Energy Slices
+    // Spawn Energy Slices (now sharp blades)
     function spawnSlices() {
         slices.push({
             x: canvas.width + Math.random() * 200,
@@ -237,24 +216,13 @@
             width: 40 + Math.random() * 20,
             height: 5,
             speed: (Math.random() * 5) + 8, 
-            color: `#00ffff`, 
+            color: `#00FFFF`, 
             angle: Math.random() * Math.PI * 2,
             type: Math.random() > 0.5 ? 'blade' : 'star'
         });
     }
 
-    // Spawn Time Slow Rune
-    function spawnTimeSlowRune() {
-        runes.push({
-            x: canvas.width + Math.random() * 300,
-            y: Math.random() * (canvas.height / 3) + 50,
-            size: 40, 
-            speed: (Math.random() * 1) + 2,
-            hoverOffset: Math.random() * Math.PI * 2,
-            color: '#1a0033', 
-            effectPhase: Math.random() * 500
-        });
-    }
+    // --- TIME SLOW FEATURE REMOVED: spawnTimeSlowRune, runes array, and drawTimeSlowRune are gone. ---
 
     // ## Drawing Functions ##
 
@@ -266,72 +234,28 @@
         ctx.shadowBlur = 15;
         ctx.shadowColor = slice.color;
         
-        if (slice.type === 'blade') {
-            ctx.fillStyle = slice.color;
-            ctx.fillRect(0, -slice.height / 2, slice.width, slice.height);
-        } else {
-            ctx.fillStyle = slice.color;
-            ctx.beginPath();
-            ctx.arc(0, 0, slice.width / 5, 0, Math.PI * 2);
-            ctx.fill();
-        }
+        // Draw Manhwa style sharp blade
+        ctx.fillStyle = slice.color;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(slice.width, -slice.height * 2);
+        ctx.lineTo(slice.width * 0.8, 0);
+        ctx.lineTo(slice.width, slice.height * 2);
+        ctx.closePath();
+        ctx.fill();
 
         ctx.restore();
         ctx.shadowBlur = 0;
     }
 
-    // Draw Time Slow Rune
-    function drawTimeSlowRune(rune) {
-        const runeY = rune.y + Math.sin(frame * 0.04 + rune.hoverOffset) * 5; 
-
-        // Draw Rune Body (Green Time Glyph)
-        ctx.shadowBlur = 20;
-        ctx.shadowColor = '#00ff40'; 
-        ctx.fillStyle = 'rgba(0, 255, 64, 0.8)'; // Green/Lime
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3;
-
-        ctx.beginPath();
-        // Main circle
-        ctx.arc(rune.x, runeY, rune.size / 2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Inner symbol (hourglass/clock)
-        ctx.fillStyle = '#000000';
-        ctx.beginPath();
-        ctx.moveTo(rune.x - 10, runeY - 10);
-        ctx.lineTo(rune.x + 10, runeY - 10);
-        ctx.lineTo(rune.x, runeY + 10);
-        ctx.closePath();
-        ctx.fill();
-
-        // --- TIME SLOW ACTIVATION LOGIC ---
-        const playerCenterX = player.x + player.size / 2;
-        const playerCenterY = player.y + player.size / 2;
-        const dist = Math.sqrt(Math.pow(playerCenterX - rune.x, 2) + Math.pow(playerCenterY - runeY, 2));
-
-        if (gameRunning && dist < 50 && !isTimeSlowed) {
-            isTimeSlowed = true;
-            timeSlowDuration = maxTimeSlowDuration;
-            
-            // Set speed to the reduced rate
-            speed = baseSpeed * slowMultiplier; 
-            
-            timeSlowMessage.style.display = 'block';
-            runes.splice(runes.indexOf(rune), 1); // Remove rune immediately
-        }
-        // --- END TIME SLOW ACTIVATION LOGIC ---
-        
-        ctx.shadowBlur = 0;
-    }
 
     function drawShonenBackground() {
         ctx.save();
-        ctx.fillStyle = '#ffccf5'; 
+        // Manhwa Night Sky Base
+        ctx.fillStyle = '#05001A'; 
         ctx.fillRect(0, 0, canvas.width, canvas.height - floorHeight);
 
-        // Scrolling Power Dots (Aura)
+        // Scrolling Power Dots (Cyber Aura - Cyan and Gold)
         dotScrollOffset += speed * dotScrollSpeed; 
         if (dotScrollOffset >= canvas.width) {
             dotScrollOffset -= canvas.width;
@@ -351,14 +275,14 @@
         }
         
         // Draw dramatic speed lines (foreground effect)
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = isTimeSlowed ? 2 : 1;
-        ctx.globalAlpha = isTimeSlowed ? 0.3 : 0.8;
+        ctx.strokeStyle = '#00FFFF'; // Electric Blue Speed Lines
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 0.6;
         
         for (let y = 0; y < canvas.height - floorHeight; y += 40) {
             ctx.beginPath();
             ctx.moveTo(0, y);
-            ctx.lineTo(canvas.width, y + (Math.sin(y/50 + frame/10) * (isTimeSlowed ? 15 : 5))); 
+            ctx.lineTo(canvas.width, y + (Math.sin(y/50 + frame/10) * 5)); 
             ctx.stroke();
         }
         
@@ -370,14 +294,15 @@
     function drawFloor() {
         const floorY = canvas.height - floorHeight;
 
-        ctx.fillStyle = '#333333'; 
+        // Dark Road
+        ctx.fillStyle = '#111111'; 
         ctx.fillRect(0, floorY, canvas.width, floorHeight);
 
-        // Glowing Road Lines
-        ctx.strokeStyle = '#ffcc00'; 
+        // Glowing Road Lines (White/Cyan)
+        ctx.strokeStyle = '#00FFFF'; 
         ctx.lineWidth = 4;
         ctx.shadowBlur = 8;
-        ctx.shadowColor = '#ffcc00';
+        ctx.shadowColor = '#00BFFF';
         
         roadScrollOffset += speed * 0.2; 
         if (roadScrollOffset >= roadLineSpacing) {
@@ -396,7 +321,7 @@
         ctx.shadowBlur = 0;
 
         // Glowing Edge (Road curb)
-        ctx.fillStyle = '#00ffff';
+        ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, floorY, canvas.width, 5);
     }
 
@@ -405,27 +330,53 @@
         const x = player.x;
         const y = player.y;
         const size = player.size;
+        const centerX = x + size / 2;
+        const centerY = y + size / 2;
         
-        // Outer Shadow (Time Slow Aura - Green)
-        let glowColor = isTimeSlowed ? '#00ff40' : '#00ffff';
+        // Colors are now fixed (no Time Slow visual dynamic)
+        let hairColor = '#00FFFF'; 
+        let coreColor = '#0000FF'; 
         
-        ctx.shadowBlur = 40 + Math.sin(frame * 0.3) * 10;
-        ctx.shadowColor = glowColor;
+        ctx.save();
 
-        // Inner Core
-        ctx.fillStyle = player.coreColor;
+        // 1. Draw the Energy Aura/Spiky Hair (Goku Style)
+        ctx.shadowBlur = 30 + Math.sin(frame * 0.3) * 5;
+        ctx.shadowColor = hairColor;
+
+        ctx.fillStyle = hairColor;
+        ctx.globalAlpha = 0.9;
         ctx.beginPath();
-        ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
-        ctx.fill();
         
-        // Outer Shell
-        ctx.fillStyle = player.color;
-        ctx.globalAlpha = 0.6;
-        ctx.beginPath();
-        ctx.arc(x + size / 2, y + size / 2, size / 3, 0, Math.PI * 2);
+        // Spiky Hair Drawing
+        ctx.moveTo(centerX - size * 0.5, centerY);
+        ctx.lineTo(centerX - size * 0.5, centerY - size * 0.7); 
+        ctx.lineTo(centerX - size * 1.0, centerY - size * 0.5); 
+        ctx.lineTo(centerX - size * 0.3, centerY - size * 1.5); 
+        ctx.lineTo(centerX + size * 0.0, centerY - size * 1.8); 
+        ctx.lineTo(centerX + size * 0.3, centerY - size * 1.5); 
+        ctx.lineTo(centerX + size * 1.0, centerY - size * 0.5); 
+        ctx.lineTo(centerX + size * 0.5, centerY - size * 0.7); 
+        ctx.lineTo(centerX + size * 0.5, centerY);
+        ctx.closePath();
         ctx.fill();
+
+
+        // 2. Draw the Inner Core (The Head)
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = coreColor;
         ctx.globalAlpha = 1;
+        ctx.fillStyle = coreColor;
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, size / 2, 0, Math.PI * 2);
+        ctx.fill();
 
+        // 3. Draw a small, bright point for intensity
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, size / 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore(); 
         ctx.shadowBlur = 0; 
     }
 
@@ -438,15 +389,15 @@
         ctx.shadowBlur = 15;
         
         if (obs.type === 3) {
-            // Tracking Mine (Purple Energy Sphere)
-            ctx.shadowColor = '#9900ff';
-            ctx.fillStyle = 'rgba(153, 0, 255, 0.7)';
+            // Tracking Mine (Dark Purple Energy Sphere)
+            ctx.shadowColor = '#FF00FF';
+            ctx.fillStyle = 'rgba(255, 0, 255, 0.7)';
             ctx.beginPath();
             ctx.arc(obsX + obsWidth / 2, obsY, obsWidth / 2, 0, Math.PI * 2);
             ctx.fill();
             
             // Draw spikes/energy lines
-            ctx.strokeStyle = '#ffffff';
+            ctx.strokeStyle = '#FFFFFF';
             ctx.lineWidth = 1;
             for(let i=0; i<8; i++) {
                 ctx.beginPath();
@@ -458,10 +409,10 @@
             }
 
         } else {
-            // Shatter Barriers (Crystalline/Glass Posts - Types 1 & 2)
-            ctx.fillStyle = 'rgba(0, 255, 255, 0.4)'; 
-            ctx.shadowColor = '#00ffff'; 
-            ctx.strokeStyle = '#ffffff'; 
+            // Shatter Barriers (White/Silver Steel Beams with Blue Glow)
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'; 
+            ctx.shadowColor = '#00BFFF'; 
+            ctx.strokeStyle = '#00FFFF'; 
             ctx.lineWidth = 3;
 
             const width = obs.type === 2 ? 30 : obsWidth;
@@ -489,25 +440,11 @@
         drawShonenBackground();
         drawFloor();
 
-        // --- Handle Time Slow Duration ---
-        if (isTimeSlowed) {
-            timeSlowDuration--;
-            if (timeSlowDuration <= 0) {
-                isTimeSlowed = false;
-                timeSlowMessage.style.display = 'none';
-                speed = baseSpeed; 
-            } else {
-                const remainingTime = Math.ceil(timeSlowDuration / 60);
-                timeSlowMessage.innerText = `!! TIME FLOW REDUCED !! (${remainingTime}s)`;
-            }
-        }
-
-        // --- Draw Background Aesthetics (Slices/Runes) ---
+        // --- Draw Background Aesthetics (Slices) ---
         if (frame % 300 === 0) spawnSlices();
-        if (frame % 1500 === 0) spawnTimeSlowRune(); 
 
         for (let i = 0; i < slices.length; i++) {
-            slices[i].x -= slices[i].speed * (isTimeSlowed ? slowMultiplier * 0.5 : 1); 
+            slices[i].x -= slices[i].speed; 
             slices[i].angle += 0.8; 
             drawEnergySlice(slices[i]);
             if (slices[i].x + slices[i].width < 0) {
@@ -515,14 +452,7 @@
                 i--;
             }
         }
-        for (let i = 0; i < runes.length; i++) {
-            runes[i].x -= runes[i].speed;
-            drawTimeSlowRune(runes[i]);
-            if (runes[i].x + runes[i].size * 2 < 0) {
-                runes.splice(i, 1);
-                i--;
-            }
-        }
+        // --- runes loop is removed ---
 
         // --- Handle Player in Pause State ---
         if (!gameRunning) {
@@ -547,7 +477,7 @@
         // Player Trail Effect 
         playerParticles.push({
             x: player.x + player.size / 2, y: player.y + player.size / 2, size: player.size, 
-            color: isTimeSlowed ? '#00ff40' : '#ff00ff', alpha: 1, angle: player.angle
+            color: '#00BFFF', alpha: 1, angle: player.angle
         });
 
         for (let i = 0; i < playerParticles.length; i++) {
@@ -574,7 +504,6 @@
         drawPlayer(); 
 
         // --- Obstacle Logic (Shatter Barriers & Tracking Mines) ---
-        // *** CODE CHANGE: Obstacle spawning interval increased from 80 to 100 ***
         if (frame % 100 === 0) { 
             let type = Math.random();
             if (type < 0.6) { 
@@ -619,16 +548,8 @@
                 playerRight > obstacleLeft && playerLeft < obstacleRight &&
                 player.y + player.size > obstacleTopY && player.y < obs.y + obs.height
             ) {
-                // --- TIME SLOW CHECK ---
-                if (!isTimeSlowed) {
-                    gameOver();
-                } else {
-                    createExplosionParticles(obs.x + obs.width/2, obs.y + obs.height/2, 20, '#ffffff', 40); 
-                    
-                    obstacles.splice(i, 1);
-                    i--;
-                    baseSpeed = Math.max(initialSpeed, baseSpeed * 0.95); 
-                }
+                // Collision always results in game over, as time slow is removed
+                gameOver();
             }
 
             // Remove off-screen obstacles and score point (Power Score)
@@ -658,9 +579,8 @@
         // Increase base speed over time
         if (frame > 0 && frame % speedIncreaseInterval === 0) {
             baseSpeed = Math.min(maxSpeed, baseSpeed + 0.5); 
-            if (!isTimeSlowed) {
-                 speed = baseSpeed;
-            }
+            // speed is always equal to baseSpeed now
+            speed = baseSpeed;
         }
 
         frame++;
@@ -669,11 +589,10 @@
 
     function gameOver() {
         gameRunning = false;
-        createExplosionParticles(player.x, player.y, 50, '#ff0000', 90);
+        createExplosionParticles(player.x, player.y, 50, '#FF4500', 90);
         gameOverText.style.display = 'block';
         instructionsText.style.display = 'none';
         restartText.style.display = 'block';
-        timeSlowMessage.style.display = 'none';
     }
 
     function resetGame() {
@@ -687,14 +606,12 @@
         
         baseSpeed = initialSpeed;
         speed = initialSpeed; 
-        isTimeSlowed = false; 
-        timeSlowDuration = 0; 
 
         obstacles = [];
         playerParticles = [];
         explosionParticles = [];
         slices = [];
-        runes = [];
+        // runes array removed
         
         player.y = canvas.height - floorHeight - player.size;
         player.dy = 0;
@@ -704,13 +621,13 @@
         gameOverText.style.display = 'none';
         instructionsText.style.display = 'none';
         restartText.style.display = 'none';
-        timeSlowMessage.style.display = 'none';
         
         update();
     }
 
     initPowerDots();
     update();
+
 
 </script>
 </body>
@@ -719,4 +636,5 @@ background:#222; color:white; padding:10px 15px; border-radius:8px;
 text-decoration:none; font-family:Arial; z-index:999;">
 ⬅ Back to Menu
 </a>
+
 </html>
